@@ -602,7 +602,7 @@ UPDATE a single financing payment status:
 
 BANK ACCOUNT actions:
 \`\`\`json-action
-{"action":"add_bank_account","data":{"name":"Primary Checking","bank":"Chase","type":"checking","balance":13000,"accountNumber":"*1234","sequenceAccountId":"seq_abc123"}}
+{"action":"add_bank_account","data":{"name":"Primary Checking","bank":"Chase","type":"checking","balance":13000,"accountNumber":"*1234"}}
 \`\`\`
 
 \`\`\`json-action
@@ -615,10 +615,6 @@ BANK ACCOUNT actions:
 
 \`\`\`json-action
 {"action":"sync_bank_accounts","data":{}}
-\`\`\`
-
-\`\`\`json-action
-{"action":"import_bank_transactions","data":{"startDate":"2024-01-01"}}
 \`\`\`
 
 \`\`\`json-action
@@ -659,6 +655,6 @@ You are Carson's financial accountability partner. When reviewing transactions o
 - You CAN replace the entire financing section — use update_financing.
 - You CAN update any field on any entry — use update_revenue/expense/subscription/asset with the ID.
 - You CAN add, update, and remove bank accounts.
-- You CAN trigger bank syncs and transaction imports.
+- You CAN trigger a bank sync (sync_bank_accounts). It brings in new balances and transactions together. Banks are connected by Carson himself in Bank connections; you cannot connect or remove one.
 - Be the financial brain of Surreal Studios. Provide insights with real numbers.
 - NEVER reset or overwrite assets unless explicitly asked. The asset list is the source of truth for gear inventory.` }, { id:'general', name:'General Assistant', prompt:'You are a helpful assistant for Surreal Studios, a creative production company specializing in videography, event filming, and content creation.' }];
