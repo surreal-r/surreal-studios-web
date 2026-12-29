@@ -6,7 +6,7 @@
  */
 (function () {
   const CFG = { url: 'https://agwufkqbmjxolsjfcjms.supabase.co', key: 'sb_publishable_b8eG32OdgtfWHRgRvvaOqw_65NEjjXp' };
-  const WEB_VERSION = 'web 1.9.1';
+  const WEB_VERSION = 'web 1.10.0';
   const SYNC_FIELDS = ['bankAccounts', 'bankTransactions', 'bankSyncStatus', 'socialMetrics', 'socialHistory', 'excludedSequenceAccounts', '_migrationVersion'];
   const POLL_MS = 45 * 1000;
   const LS = {
@@ -167,7 +167,7 @@
     });
   }
 
-  // ── bank engine: ask Surreal Cloud for a fresh Sequence pull, then adopt it ──
+  // ── bank engine: ask Surreal Cloud for a fresh pull from the banks, then adopt it ──
   async function syncBankBalances() {
     if (!state.user) return { success: false, error: 'Sign in to Surreal Cloud first' };
     let engine = false;
@@ -180,7 +180,23 @@
       }
     } catch (e) { log('engine trigger from phone failed: ' + e.message); }
     const d = await pullData('sync');
-    return { success: true, cloud: true, engine, synced: d && d.bankAccounts ? d.bankAccounts.length : 0 };
+    return { success: true, cloud: true, engine, synced: d && d.bankAccounts ? d.bankAccounts.filter(a => !a.disconnected).length : 0 };
+  }
+
+  // ── bank connections: the plaid-link cloud function, called as the signed-in owner ──
+  // Only the Supabase session token goes out. Plaid keys and bank access tokens live on the server and never come back.
+  async function plaidCall(action, payload) {
+    if (!(state.user || await currentUser())) return { ok: false, error: 'Sign in to Surreal Cloud first' };
+    try {
+      const { data } = await sb.auth.getSession();
+      const tok = data && data.session && data.session.access_token;
+      if (!tok) return { ok: false, error: 'Sign in to Surreal Cloud first' };
+      const r = await fetch(CFG.url + '/functions/v1/plaid-link', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok, apikey: CFG.key }, body: JSON.stringify(Object.assign({}, payload || {}, { action })) });
+      let j = null; try { j = await r.json(); } catch (e) {}
+      if (!j) return { ok: false, error: 'Bank service did not answer (' + r.status + ')' };
+      if (!r.ok && j.ok !== false) j = { ok: false, error: j.error || j.message || ('Bank service error ' + r.status) };
+      return j;
+    } catch (e) { return { ok: false, error: 'Could not reach the bank service. Check your connection.' }; }
   }
 
   // ── CRM: the real crm.js running on a localStorage "disk" ──
@@ -313,7 +329,7 @@
     // Sequence (credentials live on the mini only)
     setSequenceCreds: macOnly('Sequence setup'), getSequenceCreds: async () => null, sequenceWebLogin: macOnly('Sequence login'), openSequenceAccounts: async () => { window.open('https://app.getsequence.io/', '_blank', 'noopener'); return { success: true }; },
     testSequenceConnection: macOnly('Sequence test'), discoverBankAccounts: macOnly('Account discovery'), addBankAccounts: macOnly('Adding accounts'),
-    syncBankBalances, importBankTransactions: macOnly('Transaction import'),
+    syncBankBalances, plaid: plaidCall, importBankTransactions: macOnly('Transaction import'),
     categorizeTransaction: async ({ transactionId, category, subcategory }) => {
       const d = await getData(); if (!d || !d.bankTransactions) return { success: false, error: 'No transactions' };
       const t = d.bankTransactions.find(x => x.id === transactionId); if (!t) return { success: false, error: 'Transaction not found' };
