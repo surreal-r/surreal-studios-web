@@ -6,7 +6,7 @@
  */
 (function () {
   const CFG = { url: 'https://agwufkqbmjxolsjfcjms.supabase.co', key: 'sb_publishable_b8eG32OdgtfWHRgRvvaOqw_65NEjjXp' };
-  const WEB_VERSION = 'web 1.10.0';
+  const WEB_VERSION = 'web 1.10.1';
   const SYNC_FIELDS = ['bankAccounts', 'bankTransactions', 'bankSyncStatus', 'socialMetrics', 'socialHistory', 'excludedSequenceAccounts', '_migrationVersion'];
   const POLL_MS = 45 * 1000;
   const LS = {
@@ -175,7 +175,7 @@
       const s = await pullKey('secrets');
       const token = s.ok && s.value && (s.value.syncTriggerToken || s.value.sync_trigger_token);
       if (token) {
-        const r = await fetch(CFG.url + '/functions/v1/bank-sync', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-sync-token': token }, body: '{}' });
+        const r = await fetch(CFG.url + '/functions/v1/bank-sync', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-sync-token': token }, body: JSON.stringify({ refresh: true }) });
         engine = r.ok;
       }
     } catch (e) { log('engine trigger from phone failed: ' + e.message); }

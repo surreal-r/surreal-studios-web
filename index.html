@@ -13,12 +13,12 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
-<script src="./vendor/supabase.js?v=20261229-0615"></script>
-<script src="./crm-web.js?v=20261229-0615"></script>
-<script src="./content-web.js?v=20261229-0615"></script>
-<script src="./web-bridge.js?v=20261229-0615"></script>
+<script src="./vendor/supabase.js?v=20261229-0727"></script>
+<script src="./crm-web.js?v=20261229-0727"></script>
+<script src="./content-web.js?v=20261229-0727"></script>
+<script src="./web-bridge.js?v=20261229-0727"></script>
 <title>Surreal Studios</title>
-<!-- web build 20261229-0615 -->
+<!-- web build 20261229-0727 -->
 <link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
 :root {
@@ -481,7 +481,7 @@ const bankNetWorth=bankCash+bankInvest-bankDebt;
 // Live bank-verified revenue this calendar month (categorized Revenue deposits).
 // The goal ring tracks ONLY money that actually landed (via Sequence) — no manual entries.
 const _now=new Date();const _mtd=_now.getFullYear()+'-'+String(_now.getMonth()+1).padStart(2,'0');
-const bankRevMTD=(D.bankTransactions||[]).filter(t=>t.category==='Revenue'&&(t.date||'').slice(0,7)===_mtd&&t.amount>0).reduce((a,b)=>a+b.amount,0);
+const bankRevMTD=(D.bankTransactions||[]).filter(t=>t.category==='Revenue'&&t.bankStatus!=='not_at_bank'&&(t.date||'').slice(0,7)===_mtd&&t.amount>0).reduce((a,b)=>a+b.amount,0);
 const liveCur=bankRevMTD;
 const liveNeed=avg>0?Math.max(0,Math.ceil((D.goal-liveCur)/avg)):0;
 return{rev,debt,manualDebt,subs,aPaid,aMkt,avg,avgM,best,cur,need,liveNeed,clients,av7P,av7R,bankTotal,bankCount,bankCash,bankDebt,bankInvest,bankNetWorth,bankRevMTD,liveCur};
@@ -823,7 +823,8 @@ const lastSync=syncStatus.lastSync;
 const lastImport=syncStatus.lastTransactionImport;
 
 // Filter transactions
-let filteredTxns=[...txns];
+const ghostCount=txns.filter(t=>t.bankStatus==='not_at_bank').length;
+let filteredTxns=S.showGhosts?[...txns]:txns.filter(t=>t.bankStatus!=='not_at_bank');
 // Account filter
 if(S.txnAccount&&S.txnAccount!=='all') filteredTxns=filteredTxns.filter(t=>t.accountId===S.txnAccount);
 // Category filter
@@ -836,7 +837,7 @@ let h=`<div style="padding-top:24px">
 <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:20px">
 <div>
 <div style="font-family:var(--f-display);font-size:19px;color:var(--white);letter-spacing:2px">Banking</div>
-<div style="font-size:12px;color:var(--dim);margin-top:4px">${accounts.length} account${accounts.length!==1?'s':''} · ${txns.length} transactions</div>
+<div style="font-size:12px;color:var(--dim);margin-top:4px">${accounts.length} account${accounts.length!==1?'s':''} · ${txns.length-ghostCount} transactions</div>
 </div>
 <div style="display:flex;gap:8px;align-items:center">
 <span class="sync-badge ${isConnected?'connected':'disconnected'}" title="${lastSync?'Last bank sync: '+new Date(lastSync).toLocaleString():''}"><span class="dot"></span> ${isConnected?(syncStatus.source==='surreal-cloud'?'Cloud Sync':'Syncing')+(lastSync?' · '+timeAgo(lastSync):''):(syncStatus.provider==='plaid'&&!(syncStatus.connections||[]).length?'No bank connected':'Disconnected')}</span>
@@ -927,7 +928,6 @@ ${needsReview>0?`<span class="tag" style="background:rgba(245,158,11,0.1);color:
 </div>
 <div style="display:flex;gap:4px">
 ${['all','needs_review','revenue','expense'].map(f=>`<button class="pill ${S.txnFilter===f?'active':''}" onclick="S.txnFilter='${f}';renderFin()">${f==='needs_review'?'Review':f}</button>`).join('')}
-<button class="add-toggle" onclick="importTransactions()" style="margin-left:8px">Import</button>
 <button class="add-toggle" onclick="recatAll()" style="margin-left:4px" title="Re-run smart categorization on all transactions">⟳ Recategorize</button>
 </div>
 </div>`;
@@ -935,11 +935,11 @@ ${['all','needs_review','revenue','expense'].map(f=>`<button class="pill ${S.txn
 for(const t of displayTxns){
 const isCredit=t.amount>0;
 const catColor=gc(t.category||'');
-h+=`<div class="txn-row">
-<div style="font-size:11px;color:var(--dim)">${new Date(t.date).toLocaleDateString("en-US",{month:"short",day:"numeric"})}</div>
+h+=`<div class="txn-row"${t.bankStatus==='not_at_bank'?' style="opacity:.5"':''}>
+<div style="font-size:11px;color:var(--dim)">${new Date(t.date).toLocaleDateString("en-US",{month:"short",day:"numeric",timeZone:"UTC"})}</div>
 <div>
 <div style="font-size:12px;font-weight:600;color:var(--white)">${esc(t.description||t.merchant||'Unknown')}</div>
-<div style="font-size:10px;color:var(--dim2);margin-top:1px">${esc(t.accountName||'')}${t.pending?' · Pending':''}</div>
+<div style="font-size:10px;color:var(--dim2);margin-top:1px">${esc(t.accountName||'')}${t.pending?' · Pending':''}${t.bankStatus==='not_at_bank'?' · <span style="color:var(--gold)">not at the bank</span>':''}</div>
 </div>
 <select class="txn-cat-sel" onchange="categorizeTxn('${t.id}',this.value)">
 <option value="" ${!t.category?'selected':''}>${t.reviewed?'':'⚠ '}Uncategorized</option>
@@ -959,6 +959,9 @@ h+=`<div style="text-align:center;padding:24px;font-size:12px;color:var(--dim)">
 }
 if(filteredTxns.length>50){
 h+=`<div style="text-align:center;padding:12px;font-size:11px;color:var(--dim)">Showing 50 of ${filteredTxns.length} transactions</div>`;
+}
+if(ghostCount){
+h+=`<div style="text-align:center;padding:10px;font-size:11px;color:var(--dim2);line-height:1.6">${ghostCount} older row${ghostCount===1?'':'s'} the bank does not list (doubles and holds left by the old feed) ${S.showGhosts?'are shown dimmed':'are hidden and left out of totals'} · <a href="#" onclick="S.showGhosts=!S.showGhosts;renderFin();return false" style="color:var(--accent)">${S.showGhosts?'Hide':'Show'}</a></div>`;
 }
 }
 
@@ -984,6 +987,9 @@ function bkNotice(t,c){return `<div style="margin-bottom:12px;padding:9px 12px;b
 function bkAcctLabel(a){return esc(a.official_name||a.name||'Account')+(a.mask?' ••'+esc(a.mask):'');}
 function bkAppName(id){const a=BK.appAccounts.find(x=>x.id===id);return a?a.name:'a new account';}
 function bkTypeOk(pt,appType){const m=pt==='depository'?['checking','savings']:(pt==='credit'||pt==='loan')?['credit']:(pt==='investment'||pt==='brokerage')?['investment']:['checking','savings','credit','investment'];return m.includes(appType);}
+function bkDate(v){const d=new Date(v);return isNaN(d)?'':d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});}
+function bkExpiresSoon(it){if(!it.consent_expires)return false;return new Date(it.consent_expires).getTime()-Date.now()<30*86400000;}
+function bkExtras(it){const c=it.can_add||[];const p=[];if(c.includes('investments'))p.push('holdings');if(c.includes('liabilities'))p.push('payment due dates');return p.join(' and ');}
 function bkStatusChip(it){const m={active:['Connected','var(--green)'],pending_mapping:['Finish setup','var(--gold)'],login_required:['Sign-in expired','var(--red)'],error:['Problem','var(--red)']}[it.status]||[it.status,'var(--dim)'];return `<span style="font-size:10px;font-weight:600;letter-spacing:.5px;color:${m[1]}">● ${m[0]}</span>`;}
 function bkEl(){let o=document.getElementById('bkOverlay');if(!o){o=document.createElement('div');o.id='bkOverlay';o.style.cssText='position:fixed;inset:0;z-index:9990;background:rgba(0,0,0,.72);display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:calc(18px + env(safe-area-inset-top)) 14px calc(24px + env(safe-area-inset-bottom))';o.addEventListener('click',e=>{if(e.target===o)closeBankConnections();});document.body.appendChild(o);}return o;}
 async function openBankConnections(){BK.view='home';BK.err='';BK.busy='load';BK.link=null;BK.preview=null;bkPaint();await bkRefresh();}
@@ -1012,14 +1018,21 @@ h+=`<div class="lbl" style="margin:4px 0 8px">Connected</div>`;
 if(!items.length)h+=`<div style="font-size:12px;color:var(--dim);margin-bottom:14px">Nothing connected yet.</div>`;
 for(const it of items){
 const pending=it.status==='pending_mapping'||(it.accounts||[]).some(a=>a.action==='pending');
+const broken=it.status==='login_required'||it.status==='error';
+const soon=!broken&&!pending&&bkExpiresSoon(it);
+const extra=(!broken&&!pending)?bkExtras(it):'';
 h+=`<div class="crd" style="padding:12px 14px;margin-bottom:10px">
 <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap"><div style="font-size:13px;font-weight:700;color:var(--white)">${esc(it.institution||'Bank')} <span style="font-weight:400;color:var(--dim2);font-size:11px">· ${BK_KIND[it.kind]||esc(it.kind)}</span></div>${bkStatusChip(it)}</div>
 ${(it.accounts||[]).map(a=>`<div style="font-size:11px;color:var(--dim);margin-top:5px;display:flex;justify-content:space-between;gap:10px"><span>${bkAcctLabel(a)}</span><span style="color:var(--dim2);text-align:right">${(a.action==='map'||a.action==='new')?'→ '+esc(bkAppName(a.app_account_id)):a.action==='ignore'?'not imported':'needs a decision'}</span></div>`).join('')}
 ${it.status==='login_required'?`<div style="font-size:10.5px;color:var(--gold);margin-top:6px">The bank wants you to sign in again. Balances stay at the last known numbers until you reconnect.</div>`:it.status==='error'&&it.error_code?`<div style="font-size:10.5px;color:var(--red);margin-top:6px">Plaid reported ${esc(it.error_code)}. Reconnect usually clears it.</div>`:''}
-<div style="font-size:10px;color:var(--dim2);margin-top:6px">${it.last_success_at?'Last synced '+timeAgo(it.last_success_at):'Not synced yet'}</div>
+<div style="font-size:10px;color:var(--dim2);margin-top:6px">${it.last_success_at?'Last synced '+timeAgo(it.last_success_at):'Not synced yet'}${it.consent_expires&&!soon&&!broken?' · sign-in good until '+bkDate(it.consent_expires):''}</div>
+${it.history==='loading'?`<div style="font-size:10.5px;color:var(--dim);margin-top:4px">Older history is still coming in from the bank. It fills in on its own.</div>`:it.history==='pending'?`<div style="font-size:10.5px;color:var(--dim);margin-top:4px">The bank is still preparing its first transactions. Balances are already live.</div>`:''}
+${soon?`<div style="font-size:10.5px;color:var(--gold);margin-top:6px">This bank asks for a fresh sign-in by ${bkDate(it.consent_expires)}. Reconnect before then to keep it updating.</div>`:''}
+${extra?`<div style="font-size:10.5px;color:var(--dim);margin-top:6px">This bank can also share ${extra}. It takes one more sign-in and does not use a slot.</div>`:''}
 <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">
 ${pending?`<button class="s-btn" style="margin:0" onclick="bkMatch('${bkId(it.item_id)}')">Finish setup</button>`:''}
-${(it.status==='login_required'||it.status==='error')?`<button class="s-btn" style="margin:0" onclick="bkReconnect('${bkId(it.item_id)}')">Reconnect</button>`:''}
+${(broken||soon)?`<button class="s-btn" style="margin:0" onclick="bkReconnect('${bkId(it.item_id)}')">Reconnect</button>`:''}
+${(extra&&!soon)?`<button class="add-toggle" onclick="bkReconnect('${bkId(it.item_id)}')">Share ${extra}</button>`:''}
 <button class="add-toggle" onclick="bkRemove('${bkId(it.item_id)}')">Remove</button>
 </div></div>`;
 }
@@ -1050,7 +1063,7 @@ BK.link={url:r.url,host:r.host||'',session:r.session,kind:it.kind,mode:'update',
 }
 function bkLinkView(){
 const L=BK.link;
-return `<div style="font-size:13px;color:var(--cream);line-height:1.6;margin-bottom:14px">${L.mode==='update'?'Sign in again to reconnect.':'Sign in to your '+(L.kind==='investments'?'investment account':L.kind==='loan'?'loan servicer':'bank or card')+'.'} It opens on Plaid's secure page${L.host?' ('+esc(L.host)+')':''}. Come back here when it says you are done.</div>
+return `<div style="font-size:13px;color:var(--cream);line-height:1.6;margin-bottom:14px">${L.mode==='update'?'Sign in again at this bank.':'Sign in to your '+(L.kind==='investments'?'investment account':L.kind==='loan'?'loan servicer':'bank or card')+'.'} It opens on Plaid's secure page${L.host?' ('+esc(L.host)+')':''}. Come back here when it says you are done.</div>
 <button class="s-btn" style="margin:0;width:100%;padding:12px" onclick="bkOpenLink()">${L.opened?'Open the sign-in page again':'Open the sign-in page'} ↗</button>
 ${L.opened?`<div style="font-size:12px;color:var(--dim);margin-top:14px;display:flex;align-items:center;gap:8px"><span class="pulse"></span> Waiting for you to finish at the bank…</div><button class="add-toggle" style="margin-top:10px" onclick="bkCheck(true)">I'm done, check now</button>`:''}
 ${L.msg?`<div style="font-size:11.5px;color:var(--gold);margin-top:10px;line-height:1.5">${esc(L.msg)}</div>`:''}
@@ -1077,7 +1090,7 @@ else if(manual){BK.link.msg=r.error||"Not finished yet. Complete the sign-in on 
 return;
 }
 bkStopPoll();
-if(r.mode==='update'){BK.link=null;BK.view='home';toast('Reconnected','success');await bkRefresh();reloadData();return;}
+if(r.mode==='update'){BK.link=null;BK.view='home';toast('Connection updated','success');await bkRefresh();reloadData();return;}
 BK.items=r.items||[];BK.balances=r.balances||{};BK.appAccounts=r.appAccounts||BK.appAccounts;BK.choices={};BK.link=null;BK.view='match';bkPaint();
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&BK.link&&BK.link.opened)bkCheck(false);});
@@ -1137,7 +1150,7 @@ if((r.log||[]).some(l=>/not ready/.test(l)))notReady=true;
 const per=(r.preview&&r.preview.perAccount)||[];
 if(!per.length)h+=`<div style="font-size:11.5px;color:var(--dim);margin-bottom:10px">No accounts are set to import.</div>`;
 for(const a of per){
-const parts=[a.linked?a.linked+' transaction'+(a.linked===1?'':'s')+' you already have, recognized':'',a.added?a.added+' new to add':'',a.skippedOld?a.skippedOld+' older left out (your existing history covers that period)':''].filter(Boolean);
+const parts=[a.linked?a.linked+' transaction'+(a.linked===1?'':'s')+' you already have, recognized':'',a.added?a.added+' new to add':'',a.skippedOld?a.skippedOld+' from before this account\'s history in the app, left out':''].filter(Boolean);
 h+=`<div class="crd" style="padding:10px 12px;margin-bottom:8px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><div style="font-size:12px;font-weight:600;color:var(--cream)">${esc(a.name)}${a.isNew?' <span style="font-size:9px;color:var(--accent);letter-spacing:1px">NEW</span>':''}</div><div style="font-family:var(--f-display);font-size:15px;font-weight:700;color:var(--white)">${a.balance!=null?$$f(a.balance):''}</div></div>
 <div style="font-size:11px;color:var(--dim);margin-top:5px;line-height:1.6">${parts.join(' · ')||'No transactions to bring in yet'}</div>
 ${(a.sample||[]).length?`<div style="margin-top:6px;font-size:10.5px;color:var(--dim2);line-height:1.7">${a.sample.map(s=>`<div style="display:flex;justify-content:space-between;gap:8px"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(String(s.date||'').slice(5))} ${esc(s.description||'')}</span><span>${s.amount>0?'+':''}${$$f(s.amount)}</span></div>`).join('')}</div>`:''}</div>`;
